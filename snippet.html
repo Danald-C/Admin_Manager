@@ -1,0 +1,172 @@
+$make_dir = "_logs/fields/data";
+	
+	$directory = array();
+	$directory[] = "fields";
+	$directory[] = "data";
+	$directory[] = "tmp_data";
+	
+	$new_data = array();
+	$each_row = array();
+	
+	$all_fields = $database->get_tableFields("members");
+	function get_fieldVal($tbl, $fields){
+		global $database;
+		
+		$get_fields = array();
+		$get_values = array();
+		
+		$sql = " select ";
+		foreach($fields as $key => $fld){
+			$sql .= $fld;
+			$sql .= ($key < (count($fields)-1)) ? ", " : "";
+			$get_fields[] = $fld;
+		}
+		$sql .= " from ".$tbl;
+		
+		$records = $database->all_Queries($sql);
+		
+		// Number fields returned.
+		$num_rows = $database->get_numOFrows($records);
+		
+		// Number of properties in each field.
+		$num_fields = @mysql_num_fields($records);
+		
+		$cnt = 0;
+		while($result = $database->get_associativeResults($records)){
+			$cnt++;
+			foreach($result as $key => $value){
+				$get_values[$cnt][] = $value;
+			}
+		}
+		
+		//$this->saveTo_file($this->compose_data($tbl, $get_fields, $get_values));
+		return $get_values;
+	}
+	
+	$all_data = get_fieldVal("members", $all_fields);
+	if(isset($_REQUEST['request_data'])){
+		$dir = $make_dir."/tmp_data";
+		mkdir($dir, 0744, true);
+		/*for($i=1; $i<=count($all_data); $i++){
+			$dir = $make_dir."/tmp_data/".$i;
+			mkdir($dir, 0744, true);
+			foreach($all_data[$i] as $k => $data){
+				//echo $data;
+			}
+			//echo $all_data[$i][3];
+			echo "<br />";
+		}*/
+		
+		$all_data_num = count($all_data);
+		save_data_rows($all_data_num, $n=1, $all_data);
+		
+		// Data Access Granted & All Data Number
+		header("Location: ".$_SERVER['PHP_SELF']."?received_data&adn={$all_data_num}");
+	}
+	if(isset($_REQUEST['end_data'])){
+		$dir = $make_dir."/tmp_data";
+		array_map('unlink', glob("$dir/*.*"));
+		rmdir($dir);
+		header("Location: ".$_SERVER['PHP_SELF']."?done");
+	}
+	
+	function save_data_rows($all_data_num, $n, $data){
+		global $misceObjs;
+		global $directory;
+		
+		if($n <= $all_data_num){
+			$f = "{$n}.txt";
+			$content = array();
+			foreach($data[$n] as $k => $v){
+				$content[] = $v;
+			}
+			if($misceObjs->log_file("w", $content, $directory, $f)){
+				save_data_rows($all_data_num, $n+=1, $data);
+			}
+		}
+	}
+	function open_data_rows($n, $pos, $cnt_1){
+		global $misceObjs;
+		global $directory;
+		
+		$f = "{$cnt_1}.txt";
+		
+		if($row = $misceObjs->openLog_file("r", $directory, $f)){
+			update_position(count($row)+1, $row, $index=0, $cnt_2=0, $pos);
+		}
+		
+	}
+	function update_position($row_num, $row_data, $index, $count, $pos){
+		global $new_data;
+		global $each_row;
+		
+		if($count < $row_num){
+			if($count == $pos){
+				$each_row[] = "Hello there!";
+			}else{
+				$each_row[] = $row_data[$index];
+				$index+=1;
+			}
+			update_position($row_num, $row_data, $index, $count+=1, $pos);
+		}else{
+			$new_data[] = $each_row;
+		}
+	}
+	
+	if(isset($_REQUEST['update_data'])){
+		header("Location: ".$_SERVER['PHP_SELF']."?next_data&adn=".$_REQUEST['adn']."&position=".$_REQUEST['position']."&count=".(!isset($_REQUEST['count']) ? 1 : $_REQUEST['count']+1));
+	}
+	
+	if(isset($_REQUEST['next_data'])){
+		open_data_rows($_REQUEST['adn'], $_REQUEST['position']+1, $_REQUEST['count']);
+	}
+	
+	print_r($new_data);
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Untitled Document</title>
+</head>
+
+<body>
+    
+    <?php
+    	if(isset($_REQUEST['received_data'])){
+	?>
+			<form method="post" action="">
+            <label><input type="radio" name="mode" value="1" checked />Add</label>
+            <label><input type="radio" name="mode" value="0" />Remove</label>
+            &nbsp;&nbsp; One Data-Space After &nbsp;&nbsp;
+            <select name="position">
+            <?php
+                for($i=0; $i<count($all_fields); $i++){
+                    echo "<option value={$i}>$all_fields[$i]</option>";
+                }
+            ?>
+            </select>&nbsp;&nbsp; 
+            
+            <input type="submit" name="update_data" value="Now" />
+        </form>&nbsp;&nbsp;
+		<a href="<?php echo $_SERVER['PHP_SELF']."?end_data"; ?>">END DATA UPDATE</a>&nbsp;&nbsp;
+	<?php
+		}
+		
+		if(isset($_REQUEST['end_data']) || isset($_REQUEST['done'])){
+	?>
+		<a href="<?php echo $_SERVER['PHP_SELF']."?request_data"; ?>">START DATA UPDATE</a>&nbsp;&nbsp;
+    <?php
+		}
+		
+		if(isset($_REQUEST['next_data'])){
+	?>
+		<a href="<?php echo $_SERVER['PHP_SELF']."?next_data&adn=".$_REQUEST['adn']."&position=".$_REQUEST['position']."&count=".(!isset($_REQUEST['count']) ? 1 : $_REQUEST['count']+1); ?>">NEXT</a>&nbsp;&nbsp; 
+        <a href="<?php echo $_SERVER['PHP_SELF']."?received_data"; ?>">DONE</a>
+    <?php
+		}
+	?>
+    
+</body>
+</html>
+<?php $database->close_connection(); ?>
